@@ -807,6 +807,22 @@ function mine() { try { return new Set(JSON.parse(localStorage.getItem("ffh-mine
 function keys() { try { return JSON.parse(localStorage.getItem("ffh-keys") || "{}"); } catch { return {}; } }
 function saveKey(id, key) { try { const k = keys(); k[id] = key; localStorage.setItem("ffh-keys", JSON.stringify(k)); } catch {} rememberMine(id); }
 function canEdit(s) { const p = PROMPTS.find(x => x.n === s.prompt); return !!(p && Date.now() <= p.due && keys()[s.id]); }
+function canDelete(s) { const p = PROMPTS.find(x => x.n === s.prompt); return !!(p && Date.now() <= Math.max(p.due, s.submittedAt + H) && keys()[s.id]); }
+function forget(id) {
+  try { const k = keys(); delete k[id]; localStorage.setItem("ffh-keys", JSON.stringify(k)); const m = mine(); m.delete(id); localStorage.setItem("ffh-mine", JSON.stringify([...m])); } catch {}
+}
+function removeSub(id) { S.subs = S.subs.filter(s => s.id !== id); if (S.editing === id) { S.editing = null; S.draft = null; } }
+async function deletePoem(s) {
+  if (!S.db || S.busy) return;
+  if (!confirm(`Delete ${s.title ? `“${s.title}”` : "this poem"}? This can’t be undone.`)) return;
+  S.busy = true;
+  const { error } = await S.db.rpc("delete_poem", { p_id: s.id, p_key: keys()[s.id] });
+  S.busy = false;
+  if (error) { toast(error.code === "PGRST202" ? "Deleting isn’t switched on yet. Ask Lauren to remove it." : (error.message || "Deleting failed. Try again.")); return; }
+  removeSub(s.id); forget(s.id);
+  renderAll();
+  toast("Poem deleted.");
+}
 function startEdit(s) { S.editing = s.id; S.mode = "text"; renderDetail(); const t = $("f-text"); if (t) { t.focus(); $("detail").querySelector("form.submit").scrollIntoView({ behavior: "smooth", block: "start" }); } }
 function rememberMine(id) { try { const m = mine(); m.add(id); localStorage.setItem("ffh-mine", JSON.stringify([...m])); } catch {} }
 function isRevealed(p, s, now) { return now > p.due || mine().has(s.id); }
@@ -826,7 +842,9 @@ function toast(text, cite) {
 function poemDetails(s) {
   return h("details", {},
     h("summary", {}, h("span", { class: "who" }, avatar(s.poet, 24), h("b", {}, nameOf(s.poet)), s.title ? ` — ${s.title}` : ""), h("span", { class: "muted mono", style: "font-size:.8rem" }, fmtWhen(s.submittedAt), s.editedAt ? ` · edited ${fmtWhen(s.editedAt)}` : "")),
-    canEdit(s) ? h("button", { type: "button", class: "btn-ghost", style: "margin-top:10px", onclick: () => startEdit(s) }, "Edit this poem") : null,
+    canEdit(s) || canDelete(s) ? h("div", { style: "display:flex;gap:8px;flex-wrap:wrap;margin-top:10px" },
+      canEdit(s) ? h("button", { type: "button", class: "btn-ghost", onclick: () => startEdit(s) }, "Edit this poem") : null,
+      canDelete(s) ? h("button", { type: "button", class: "btn-ghost", onclick: () => deletePoem(s) }, "Delete this poem") : null) : null,
     s.fileName ? h("p", { class: "muted", style: "font-size:.85rem;margin-top:8px" }, `From ${s.fileName}`, s.assetUrl ? " · " : "", s.assetUrl ? h("a", { href: s.assetUrl, target: "_blank", rel: "noopener" }, "open original") : null) : null,
     h("div", { class: "poem-body" }, s.text || "(No readable text in this file.)"));
 }
@@ -1107,7 +1125,8 @@ setInterval(() => {
   }
   await load();
   S.db.channel("submissions").on("postgres_changes", { event: "INSERT", schema: "public", table: "submissions" }, ({ new: row }) => { addSub(row); refresh(); })
-    .on("postgres_changes", { event: "UPDATE", schema: "public", table: "submissions" }, ({ new: row }) => { upsertSub(row); refresh(); }).subscribe();
+    .on("postgres_changes", { event: "UPDATE", schema: "public", table: "submissions" }, ({ new: row }) => { upsertSub(row); refresh(); })
+    .on("postgres_changes", { event: "DELETE", schema: "public", table: "submissions" }, ({ old: row }) => { if (row && row.id != null) { removeSub(row.id); refresh(); } }).subscribe();
   setInterval(() => { if (document.visibilityState === "visible") load(); }, 120000);
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") load(); });
   renderDetail();
