@@ -431,7 +431,7 @@ function fmtWhen(t) { return new Date(t).toLocaleString(undefined, { weekday: "s
 function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { return null; } }
 
 /* ---------- state ---------- */
-const S = { names: ["Hattie", "Marina", "Avery", "Lauren", "Unknown"], subs: [], db: null, ready: false, sel: null, mode: "text", file: null, busy: false, editing: null };
+const S = { names: ["Hattie", "Marina", "Avery", "Lauren", "Unknown"], subs: [], db: null, ready: false, sel: null, mode: "text", file: null, busy: false };
 
 function promptFor(now) { return PROMPTS.find(p => now < p.due) || PROMPTS[PROMPTS.length - 1]; }
 function nameOf(i) { return S.names[i] || "Unknown"; }
@@ -592,14 +592,11 @@ function renderDetail() {
       h("div", {}, h("span", { class: "eyebrow" }, `Season ${p.s} · prompt ${p.k} of ${p.of}`), h("h2", { id: "detail-h", style: "margin-top:4px" }, p.text), p.note ? h("p", { class: "muted", style: "margin-top:6px" }, p.note) : null),
       h("div", { class: "when" }, `Drops ${fmtWhen(p.assigned)}`, h("br"), h("b", {}, `Due ${fmtWhen(p.due)}`))),
     roster,
-    h("div", {}, h("h3", { style: "margin-bottom:10px" }, Date.now() > p.due ? `The poems (${subs.length})` : `The poems (${subs.length}) \u00B7 sealed until the deadline`), poems),
+    h("div", {}, h("h3", { style: "margin-bottom:10px" }, Date.now() > p.due ? `The poems (${finalDrafts(subs).length})` : `The poems (${finalDrafts(subs).length}) \u00B7 sealed until the deadline`), poems),
     buildForm(p));
 }
 
 function buildForm(p) {
-  const ed = S.editing != null ? S.subs.find(s => s.id === S.editing && s.prompt === p.n && canEdit(s)) : null;
-  if (S.editing != null && !ed) S.editing = null;
-  if (ed) return buildEditForm(p, ed);
   const last = store("ffh-poet");
   const pick = h("option", { value: "", disabled: "" }, "Choose your name"); if (last == null || last === "") pick.selected = true;
   const sel = h("select", { id: "f-poet", required: "" }, pick, [0, 1, 2, 3, 4].map(i => { const o = h("option", { value: i }, nameOf(i)); if (String(i) === last) o.selected = true; return o; }));
@@ -628,43 +625,11 @@ function buildForm(p) {
   const btn = h("button", { class: "btn", type: "submit", disabled: !S.db || S.busy }, S.busy ? "Submitting…" : `Submit to prompt ${p.k}`);
   const form = h("form", { class: "submit", onsubmit: e => { e.preventDefault(); submit(p); } },
     h("h3", {}, "Submit your poem"),
+    h("p", { class: "muted", style: "font-size:.9rem" }, "Changed something? Just submit again. Every version is kept, and your latest one is your final draft. Your first submission time still decides if you were on time."),
     h("div", { class: "row" }, h("label", { for: "f-poet" }, "Who are you?", sel), h("label", { for: "f-title" }, "Title (optional)", title)),
     h("div", { class: "tabs", role: "tablist" }, tabText, tabFile), body,
     h("div", { class: "row", style: "align-items:center" }, h("div", { style: "flex:0 0 auto" }, btn), status));
   return form;
-}
-
-function buildEditForm(p, ed) {
-  if (!S.draft || S.draft.id !== ed.id) S.draft = { id: ed.id, title: ed.title, text: ed.text };
-  const title = h("input", { type: "text", id: "f-title", placeholder: "Untitled", maxlength: "120", value: S.draft.title });
-  const body = h("textarea", { id: "f-text" }); body.value = S.draft.text;
-  title.addEventListener("input", () => { S.draft.title = title.value; });
-  body.addEventListener("input", () => { S.draft.text = body.value; });
-  const status = h("p", { class: "status-line", id: "f-status" }, "");
-  const btn = h("button", { class: "btn", type: "submit", disabled: S.busy }, S.busy ? "Saving…" : "Save changes");
-  const cancel = h("button", { class: "btn-ghost", type: "button", onclick: () => { S.editing = null; S.draft = null; renderDetail(); } }, "Cancel");
-  return h("form", { class: "submit", onsubmit: e => { e.preventDefault(); saveEdit(p, ed); } },
-    h("h3", {}, `Edit ${nameOf(ed.poet)}’s poem`),
-    h("p", { class: "muted", style: "font-size:.9rem" }, `You can edit until ${fmtWhen(p.due)}. Your original submission time still counts.`),
-    h("label", { for: "f-title" }, "Title (optional)", title), body,
-    h("div", { class: "row", style: "align-items:center" }, h("div", { style: "flex:0 0 auto;display:flex;gap:8px" }, btn, cancel), status));
-}
-async function saveEdit(p, ed) {
-  if (!S.db || S.busy) return;
-  const title = $("f-title").value.trim(), text = ($("f-text").value || "").trim();
-  if (!text) { setStatus("Your poem can’t be empty.", true); return; }
-  S.busy = true;
-  try {
-    const { data, error } = await S.db.rpc("edit_poem", { p_id: ed.id, p_key: keys()[ed.id], p_title: title, p_body: text.slice(0, 100000) });
-    if (error) throw new Error(error.message || "Saving failed. Try again.");
-    upsertSub(data);
-    S.editing = null; S.draft = null; S.busy = false;
-    renderAll();
-    setStatus("Changes saved.");
-  } catch (e) {
-    S.busy = false; renderDetail();
-    setStatus((e && e.message) || "Saving failed. Try again.", true);
-  }
 }
 
 /* ---------- file reading ---------- */
@@ -753,20 +718,20 @@ async function submit(p) {
     }
     if (text.length > 100000) text = text.slice(0, 100000) + "\n…(trimmed)";
     const isFirst = !S.subs.some(s => s.prompt === p.n && s.poet === poet);
-    let data, key = null;
+    let data;
     const rpc = await S.db.rpc("submit_poem", { p_prompt: p.n, p_poet: poet, p_title: title, p_body: text, p_file_name: fileName, p_file_url: fileUrl });
-    if (!rpc.error) { data = rpc.data.row; key = rpc.data.edit_key; }
+    if (!rpc.error) data = rpc.data.row;
     else if (rpc.error.code === "PGRST202") {
       const ins = await S.db.from("submissions").insert({ prompt: p.n, poet, title, body: text, file_name: fileName, file_url: fileUrl }).select().single();
       if (ins.error) throw new Error("Saving failed: " + ins.error.message);
       data = ins.data;
     } else throw new Error("Saving failed: " + rpc.error.message);
     addSub(data);
-    if (key) saveKey(data.id, key); else rememberMine(data.id);
+    rememberMine(data.id);
     store("ffh-draft-" + p.n, "");
     S.file = null; S.title = ""; S.busy = false;
     renderAll();
-    setStatus(isFirst ? "Submitted. Scroll up for your verdict." : "New version saved. Your original timestamp still counts.");
+    setStatus(isFirst ? "Submitted. Scroll up for your verdict." : "New version saved. It’s your final draft now, and your original timestamp still counts.");
   } catch (e) {
     S.busy = false; renderDetail();
     setStatus((e && e.message) || "Submitting failed. Try again.", true);
@@ -811,30 +776,17 @@ const MORE_STOP = new Set(("the and a an of to in on at for is it its i me my we
   "own same other more most much many few one two up down out over under again further once off about above below between through during before after " +
   "while until because till yet still even ever never always oh like im its dont cant wont ive id youre theyre thats whats lets us").split(" "));
 function mine() { try { return new Set(JSON.parse(localStorage.getItem("ffh-mine") || "[]")); } catch { return new Set(); } }
-function keys() { try { return JSON.parse(localStorage.getItem("ffh-keys") || "{}"); } catch { return {}; } }
-function saveKey(id, key) { try { const k = keys(); k[id] = key; localStorage.setItem("ffh-keys", JSON.stringify(k)); } catch {} rememberMine(id); }
-function canEdit(s) { const p = PROMPTS.find(x => x.n === s.prompt); return !!(p && Date.now() <= p.due && keys()[s.id]); }
-function canDelete(s) { const p = PROMPTS.find(x => x.n === s.prompt); return !!(p && Date.now() <= Math.max(p.due, s.submittedAt + H) && keys()[s.id]); }
-function forget(id) {
-  try { const k = keys(); delete k[id]; localStorage.setItem("ffh-keys", JSON.stringify(k)); const m = mine(); m.delete(id); localStorage.setItem("ffh-mine", JSON.stringify([...m])); } catch {}
-}
-function removeSub(id) { S.subs = S.subs.filter(s => s.id !== id); if (S.editing === id) { S.editing = null; S.draft = null; } }
-async function deletePoem(s) {
-  if (!S.db || S.busy) return;
-  if (!confirm(`Delete ${s.title ? `“${s.title}”` : "this poem"}? This can’t be undone.`)) return;
-  S.busy = true;
-  const { error } = await S.db.rpc("delete_poem", { p_id: s.id, p_key: keys()[s.id] });
-  S.busy = false;
-  if (error) { toast(error.code === "PGRST202" ? "Deleting isn’t switched on yet. Ask Lauren to remove it." : (error.message || "Deleting failed. Try again.")); return; }
-  removeSub(s.id); forget(s.id);
-  renderAll();
-  toast("Poem deleted.");
-}
-function startEdit(s) { S.editing = s.id; S.mode = "text"; renderDetail(); const t = $("f-text"); if (t) { t.focus(); $("detail").querySelector("form.submit").scrollIntoView({ behavior: "smooth", block: "start" }); } }
+function removeSub(id) { S.subs = S.subs.filter(s => s.id !== id); }
 function rememberMine(id) { try { const m = mine(); m.add(id); localStorage.setItem("ffh-mine", JSON.stringify([...m])); } catch {} }
 function isRevealed(p, s, now) { return now > p.due || mine().has(s.id); }
 function wordsOf(text) { return (text.toLowerCase().match(/[a-z’']+/g) || []).map(w => w.replace(/[’']/g, "")).filter(w => w.length > 2 && !MORE_STOP.has(w) && !STOP.has(w)); }
-function revealedSubs(now) { return S.subs.filter(s => { const p = PROMPTS.find(x => x.n === s.prompt); return p && now > p.due; }); }
+// Every submission is kept as a version; the newest one per poet per prompt is the final draft.
+function finalDrafts(subs) {
+  const best = new Map();
+  for (const s of subs) { const k = s.prompt + ":" + s.poet, b = best.get(k); if (!b || s.submittedAt > b.submittedAt || (s.submittedAt === b.submittedAt && s.id > b.id)) best.set(k, s); }
+  return [...best.values()];
+}
+function revealedSubs(now) { return finalDrafts(S.subs.filter(s => { const p = PROMPTS.find(x => x.n === s.prompt); return p && now > p.due; })); }
 
 let toastTimer = null;
 function toast(text, cite) {
@@ -846,14 +798,16 @@ function toast(text, cite) {
 }
 
 /* ---------- sealed poems (revealed at the deadline) ---------- */
-function poemDetails(s) {
+function poemDetails(s, older) {
   return h("details", {},
     h("summary", {}, h("span", { class: "who" }, avatar(s.poet, 24), h("b", {}, nameOf(s.poet)), s.title ? ` — ${s.title}` : ""), h("span", { class: "muted mono", style: "font-size:.8rem" }, fmtWhen(s.submittedAt), s.editedAt ? ` · edited ${fmtWhen(s.editedAt)}` : "")),
-    canEdit(s) || canDelete(s) ? h("div", { style: "display:flex;gap:8px;flex-wrap:wrap;margin-top:10px" },
-      canEdit(s) ? h("button", { type: "button", class: "btn-ghost", onclick: () => startEdit(s) }, "Edit this poem") : null,
-      canDelete(s) ? h("button", { type: "button", class: "btn-ghost", onclick: () => deletePoem(s) }, "Delete this poem") : null) : null,
     s.fileName ? h("p", { class: "muted", style: "font-size:.85rem;margin-top:8px" }, `From ${s.fileName}`, s.assetUrl ? " · " : "", s.assetUrl ? h("a", { href: s.assetUrl, target: "_blank", rel: "noopener" }, "open original") : null) : null,
-    h("div", { class: "poem-body" }, s.text || "(No readable text in this file.)"));
+    h("div", { class: "poem-body" }, s.text || "(No readable text in this file.)"),
+    older && older.length ? h("details", { class: "versions", style: "margin-top:14px" },
+      h("summary", { class: "muted", style: "font-size:.85rem" }, `Earlier versions (${older.length})`),
+      older.map(o => h("div", { style: "border-top:1px solid var(--line);margin-top:10px;padding-top:10px" },
+        h("div", { class: "muted mono", style: "font-size:.78rem" }, fmtWhen(o.submittedAt), o.title ? ` · ${o.title}` : ""),
+        h("div", { class: "poem-body", style: "margin-top:6px" }, o.text || "(No readable text in this file.)")))) : null);
 }
 function sealedCard(s, p) {
   return h("div", { class: "sealed" },
@@ -865,9 +819,10 @@ function sealedCard(s, p) {
 function renderPoemList(p, subs) {
   const now = Date.now();
   if (!subs.length) return h("p", { class: "muted" }, "No poems yet for this prompt.");
-  return h("div", { class: "poems" }, subs.map(s => {
-    if (now > p.due) return poemDetails(s);
-    if (mine().has(s.id)) { const d = poemDetails(s); d.querySelector("summary").append(h("span", { class: "pill idle" }, "only you can see this")); return d; }
+  return h("div", { class: "poems" }, finalDrafts(subs).sort((a, b) => a.submittedAt - b.submittedAt).map(s => {
+    const older = subs.filter(o => o.poet === s.poet && o.id !== s.id).sort((a, b) => b.submittedAt - a.submittedAt);
+    if (now > p.due) return poemDetails(s, older);
+    if ([s, ...older].some(o => mine().has(o.id))) { const d = poemDetails(s, older); d.querySelector("summary").append(h("span", { class: "pill idle" }, "only you can see this")); return d; }
     return sealedCard(s, p);
   }));
 }
@@ -1094,13 +1049,6 @@ document.addEventListener("keydown", e => {
 });
 
 /* ---------- boot ---------- */
-(() => {
-  const m = location.hash.match(/^#claim=(\d+)\.([0-9a-f-]{36})$/i);
-  if (!m) return;
-  saveKey(Number(m[1]), m[2]);
-  history.replaceState(null, "", location.pathname + location.search);
-  setTimeout(() => toast("This browser can now edit that poem."), 300);
-})();
 S.sel = promptFor(Date.now()).n;
 drawPoem();
 renderLegend();
