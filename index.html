@@ -10,8 +10,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Young+Serif&family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <style>
-/* Layout: one column "club notebook" — featured words strip, current-prompt card, 3-week calendar, prompt detail with roster + submissions, hall of shame. */
-/* Layout: one column "club notebook" — word bank, current-prompt card, 3-week calendar, prompt detail with roster + submissions, hall of shame.
+/* Layout: one column "club notebook" — featured words strip, current-prompt card, 3-week calendar, prompt detail with roster + submissions, blind guess. */
+/* Layout: one column "club notebook" — word bank, current-prompt card, 3-week calendar, prompt detail with roster + submissions, blind guess.
    Palette: garnet, oxblood, marigold and olive — autumn in a jewel box. */
 :root {
   --paper: #F7EEE8; --card: #FFFBF8; --ink: #3B0F1B; --muted: #7D5A60; --line: #EAD5CE;
@@ -145,12 +145,16 @@ textarea { min-height: 200px; font-family: var(--f-display); line-height: 1.6; r
 .poems summary { cursor: pointer; display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .poem-body { font-family: var(--f-display); white-space: pre-wrap; line-height: 1.7; margin-top: 12px; overflow-wrap: anywhere; }
 
-/* shame */
-.shame-wrap { overflow-x: auto; }
-table.shame { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-.shame th, .shame td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
-.shame th { font-family: var(--f-mono); font-size: .72rem; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); font-weight: 400; }
-.shame td.n { font-family: var(--f-mono); }
+/* blind guess */
+.board-wrap { overflow-x: auto; }
+table.board { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.board th, .board td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.board th { font-family: var(--f-mono); font-size: .72rem; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); font-weight: 400; }
+.board td.n { font-family: var(--f-mono); }
+.blind { border: 1px solid var(--line); border-radius: 8px; padding: 14px; min-width: 0; }
+.blind-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.blind-letter { font-family: var(--f-display); font-size: 1.3rem; }
+.guess-line { font-size: .85rem; margin-top: 8px; }
 .crown { color: var(--roast); font-family: var(--f-mono); font-size: .75rem; }
 
 .banner { border: 1.5px solid var(--warn); color: var(--warn); border-radius: 8px; padding: 10px 14px; font-size: .92rem; }
@@ -273,16 +277,12 @@ table.shame { width: 100%; border-collapse: collapse; font-variant-numeric: tabu
 
     <section class="card" id="zine-card" aria-label="Season 1 zine"></section>
 
-    <section class="card" id="shame-card" aria-labelledby="shame-h" hidden>
+    <section class="card" id="guess-card" aria-labelledby="guess-h">
       <div class="cal-head">
-        <h2 id="shame-h">Hall of Shame</h2>
+        <h2 id="guess-h">Blind Guess</h2>
       </div>
-      <div class="shame-wrap" style="margin-top:14px">
-        <table class="shame">
-          <thead><tr><th>Poet</th><th>Poems</th><th>Early birds</th><th>Photo finishes</th><th>Late</th><th>Ghosted</th><th>Hours late</th></tr></thead>
-          <tbody id="shame"></tbody>
-        </table>
-      </div>
+      <p class="muted" style="margin-top:6px">For 48 hours after each Season 2 deadline, the poems show without names. Guess who wrote which, then see who knows everyone’s voice best.</p>
+      <div id="guess-board" style="margin-top:14px"></div>
     </section>
   </main>
 </div>
@@ -432,7 +432,7 @@ function fmtWhen(t) { return new Date(t).toLocaleString(undefined, { weekday: "s
 function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { return null; } }
 
 /* ---------- state ---------- */
-const S = { names: ["Hattie", "Marina", "Avery", "Lauren", "Unknown"], subs: [], db: null, ready: false, sel: null, mode: "text", file: null, busy: false };
+const S = { names: ["Hattie", "Marina", "Avery", "Lauren", "Unknown"], subs: [], db: null, ready: false, sel: null, mode: "text", file: null, busy: false, guesses: [], guessDraft: {} };
 
 function promptFor(now) { return PROMPTS.find(p => now < p.due) || PROMPTS[PROMPTS.length - 1]; }
 function nameOf(i) { return S.names[i] || "Unknown"; }
@@ -593,7 +593,7 @@ function renderDetail() {
       h("div", {}, h("span", { class: "eyebrow" }, `Season ${p.s} · prompt ${p.k} of ${p.of}`), h("h2", { id: "detail-h", style: "margin-top:4px" }, p.text), p.note ? h("p", { class: "muted", style: "margin-top:6px" }, p.note) : null),
       h("div", { class: "when" }, `Drops ${fmtWhen(p.assigned)}`, h("br"), h("b", {}, `Due ${fmtWhen(p.due)}`))),
     roster,
-    h("div", {}, h("h3", { style: "margin-bottom:10px" }, Date.now() > p.due ? `The poems (${finalDrafts(subs).length})` : `The poems (${finalDrafts(subs).length}) \u00B7 sealed until the deadline`), poems),
+    h("div", {}, h("h3", { style: "margin-bottom:10px" }, isBlind(p, Date.now()) ? `The poems (${finalDrafts(subs).length}) \u00B7 names hidden, guess who wrote which` : Date.now() > p.due ? `The poems (${finalDrafts(subs).length})` : `The poems (${finalDrafts(subs).length}) \u00B7 sealed until the deadline`), poems),
     buildForm(p));
 }
 
@@ -742,31 +742,94 @@ function norm(r) { return { id: r.id, prompt: r.prompt, poet: r.poet, title: r.t
 function addSub(r) { if (!S.subs.some(s => s.id === r.id)) S.subs.push(norm(r)); }
 function upsertSub(r) { const i = S.subs.findIndex(s => s.id === r.id); if (i < 0) S.subs.push(norm(r)); else S.subs[i] = norm(r); }
 
-/* ---------- hall of shame ---------- */
-function renderShame() {
-  const now = Date.now();
-  const rows = [0, 1, 2, 3].map(i => {
-    const r = { i, poems: 0, early: 0, photo: 0, late: 0, ghost: 0, hours: 0 };
-    for (const p of PROMPTS) {
-      const c = classify(p, i, now);
-      if (c.first) r.poems++;
-      if (c.kind === "early") r.early++;
-      if (c.kind === "photo" || c.kind === "close") r.photo++;
-      if (c.kind.startsWith("late")) { r.late++; r.hours += -c.diff / H; }
-      if (c.kind === "ghost") r.ghost++;
-    }
-    r.score = r.ghost * 100 + r.hours * 2 + r.late * 10 + r.photo;
-    return r;
-  }).sort((a, b) => b.score - a.score);
-  const worst = rows[0].score > 0 ? rows[0].i : -1;
-  $("shame-card").hidden = worst < 0;
-  $("shame").replaceChildren(...rows.map(r => h("tr", {},
-    h("td", {}, h("span", { class: "who" }, avatar(r.i, 26), h("b", {}, nameOf(r.i))), r.i === worst ? h("span", { class: "crown" }, " · current disgrace") : null),
-    h("td", { class: "n" }, r.poems), h("td", { class: "n" }, r.early), h("td", { class: "n" }, r.photo),
-    h("td", { class: "n" }, r.late), h("td", { class: "n" }, r.ghost), h("td", { class: "n" }, r.hours.toFixed(1)))));
+/* ---------- blind guess ---------- */
+const BLIND = 48 * H;   // names stay hidden this long after a Season 2 deadline
+function isBlind(p, now) { return p.s >= 2 && now > p.due && now <= p.due + BLIND; }
+function namesOut(p, now) { return p.s < 2 || now > p.due + BLIND; }
+// Latest guess per guesser per poem.
+function latestGuesses() {
+  const m = new Map();
+  for (const g of S.guesses) { const k = g.guesser + ":" + g.submission_id, o = m.get(k); if (!o || g.id > o.id) m.set(k, g); }
+  return m;
+}
+function guessFor(guesser, subId, latest) { const g = (latest || latestGuesses()).get(guesser + ":" + subId); return g ? g.guess : null; }
+function blindOrder(subs) { return finalDrafts(subs).sort((a, b) => hash("blind:" + a.id) - hash("blind:" + b.id)); }
+function renderBlindList(p, subs) {
+  const now = Date.now(), poems = blindOrder(subs), latest = latestGuesses();
+  if (!poems.length) return h("p", { class: "muted" }, "No poems came in for this prompt.");
+  const last = store("ffh-poet"), guesser = last != null && last !== "" && Number(last) <= 3 ? Number(last) : null;
+  const pick = h("option", { value: "", disabled: "" }, "Choose your name"); if (guesser == null) pick.selected = true;
+  const who = h("select", { id: "g-who" }, pick, [0, 1, 2, 3].map(i => { const o = h("option", { value: i }, nameOf(i)); if (i === guesser) o.selected = true; return o; }));
+  who.addEventListener("change", () => { store("ffh-poet", who.value); renderDetail(); });
+  const draftKey = id => guesser + ":" + id;
+  const cards = poems.map((s, k) => {
+    const saved = guesser == null ? null : guessFor(guesser, s.id, latest);
+    const cur = S.guessDraft[draftKey(s.id)] ?? (saved == null ? "" : String(saved));
+    const sel = h("select", { "aria-label": `Who wrote poem ${String.fromCharCode(65 + k)}?`, disabled: guesser == null }, h("option", { value: "" }, "Who wrote this?"),
+      [0, 1, 2, 3].map(i => { const o = h("option", { value: i }, i === guesser ? `${nameOf(i)} (me)` : nameOf(i)); if (String(i) === cur) o.selected = true; return o; }));
+    sel.addEventListener("change", () => { S.guessDraft[draftKey(s.id)] = sel.value; });
+    return h("div", { class: "blind" },
+      h("div", { class: "blind-head" }, h("span", { class: "blind-letter" }, `Poem ${String.fromCharCode(65 + k)}`, s.title ? h("span", { class: "muted" }, ` — ${s.title}`) : null), sel),
+      h("div", { class: "poem-body" }, s.text || "(No readable text in this file.)"));
+  });
+  const done = [0, 1, 2, 3].filter(i => poems.some(s => guessFor(i, s.id, latest) != null));
+  const status = h("p", { class: "status-line", id: "g-status" }, "");
+  const btn = h("button", { class: "btn", type: "button", disabled: !S.db || S.busy || guesser == null, onclick: () => lockGuesses(p, poems, guesser) }, S.busy ? "Saving…" : "Lock in my guesses");
+  return h("div", { class: "poems" },
+    h("div", { class: "row", style: "align-items:flex-end" }, h("label", { for: "g-who" }, "Who’s guessing?", who),
+      h("p", { class: "muted", style: "font-size:.9rem" }, `Names come out ${fmtWhen(p.due + BLIND)}. You can change your guesses until then.`, h("br"),
+        done.length ? `Guessed so far: ${done.map(nameOf).join(", ")}.` : "Nobody has guessed yet.")),
+    cards,
+    h("div", { class: "row", style: "align-items:center" }, h("div", { style: "flex:0 0 auto" }, btn), status));
+}
+async function lockGuesses(p, poems, guesser) {
+  if (!S.db || S.busy || guesser == null) return;
+  const latest = latestGuesses();
+  const todo = poems.map(s => ({ s, v: S.guessDraft[guesser + ":" + s.id] })).filter(x => x.v != null && x.v !== "" && Number(x.v) !== guessFor(guesser, x.s.id, latest));
+  if (!todo.length) { const st = $("g-status"); if (st) { st.textContent = "Nothing new to save."; st.className = "status-line"; } return; }
+  S.busy = true; renderDetail();
+  let err = null;
+  for (const { s, v } of todo) {
+    const { data, error } = await S.db.rpc("make_guess", { p_submission: s.id, p_guesser: guesser, p_guess: Number(v) });
+    if (error) { err = error.code === "PGRST202" ? "Guessing isn’t switched on yet. Ask Lauren." : error.message; break; }
+    S.guesses.push(data); delete S.guessDraft[guesser + ":" + s.id];
+  }
+  S.busy = false; renderAll();
+  const st = $("g-status"); if (st) { st.textContent = err || "Guesses locked in. You can still change them until the names come out."; st.className = "status-line" + (err ? " err" : ""); }
+}
+function guessLine(s) {
+  const latest = latestGuesses();
+  const bits = [0, 1, 2, 3].filter(i => i !== s.poet).map(i => ({ i, g: guessFor(i, s.id, latest) })).filter(x => x.g != null);
+  if (!bits.length) return null;
+  return h("p", { class: "guess-line muted" }, "Guesses: ", bits.map((x, k) => h("span", {}, k ? " · " : "", nameOf(x.i), " ",
+    x.g === s.poet ? h("b", { style: "color:var(--ok)" }, "✓") : h("span", {}, h("b", { style: "color:var(--roast)" }, "✗"), ` (said ${nameOf(x.g)})`))));
+}
+function renderGuessBoard() {
+  const now = Date.now(), latest = latestGuesses(), el = $("guess-board");
+  const rounds = PROMPTS.filter(p => p.s >= 2 && now > p.due + BLIND);
+  const open = PROMPTS.find(p => isBlind(p, now));
+  const next = PROMPTS.find(p => p.s >= 2 && now <= p.due);
+  const rows = [0, 1, 2, 3].map(i => ({ i, right: 0, total: 0, fooled: 0 }));
+  for (const p of rounds) for (const s of finalDrafts(S.subs.filter(x => x.prompt === p.n))) for (const r of rows) {
+    if (r.i === s.poet) continue;
+    const g = guessFor(r.i, s.id, latest); if (g == null) continue;
+    r.total++; if (g === s.poet) r.right++; else if (rows[s.poet]) rows[s.poet].fooled++;
+  }
+  rows.sort((a, b) => b.right - a.right || a.total - b.total);
+  const kids = [];
+  if (open) kids.push(h("p", {}, h("b", {}, "Guessing is open"), ` for “${open.text}” until ${fmtWhen(open.due + BLIND)}. `,
+    h("button", { class: "btn-ghost", type: "button", onclick: () => { S.sel = open.n; renderAll(); $("detail").scrollIntoView({ behavior: "smooth", block: "start" }); } }, "Go guess")));
+  else if (next) kids.push(h("p", { class: "muted" }, `Next round opens when “${next.text}” closes, ${fmtWhen(next.due)}.`));
+  if (rounds.length) kids.push(h("div", { class: "board-wrap", style: "margin-top:10px" }, h("table", { class: "board" },
+    h("thead", {}, h("tr", {}, h("th", {}, "Poet"), h("th", {}, "Right"), h("th", {}, "Guesses"), h("th", {}, "Fooled others"))),
+    h("tbody", {}, rows.map((r, k) => h("tr", {},
+      h("td", {}, h("span", { class: "who" }, avatar(r.i, 26), h("b", {}, nameOf(r.i))), k === 0 && r.right > 0 ? h("span", { class: "crown" }, " · knows us best") : null),
+      h("td", { class: "n" }, r.right), h("td", { class: "n" }, r.total), h("td", { class: "n" }, r.fooled)))))));
+  else kids.push(h("p", { class: "muted", style: "margin-top:6px" }, "Scores appear after the first round’s names come out."));
+  el.replaceChildren(...kids);
 }
 
-function renderAll() { renderNow(); renderCal(); renderDetail(); renderShame(); renderCloud(); renderZineCard(); }
+function renderAll() { renderNow(); renderCal(); renderDetail(); renderGuessBoard(); renderCloud(); renderZineCard(); }
 
 /* ---------- shared bits for the extras ---------- */
 const REDUCED = (() => { try { return matchMedia("(prefers-reduced-motion: reduce)").matches; } catch { return false; } })();
@@ -820,9 +883,10 @@ function sealedCard(s, p) {
 function renderPoemList(p, subs) {
   const now = Date.now();
   if (!subs.length) return h("p", { class: "muted" }, "No poems yet for this prompt.");
+  if (isBlind(p, now)) return renderBlindList(p, subs);
   return h("div", { class: "poems" }, finalDrafts(subs).sort((a, b) => a.submittedAt - b.submittedAt).map(s => {
     const older = subs.filter(o => o.poet === s.poet && o.id !== s.id).sort((a, b) => b.submittedAt - a.submittedAt);
-    if (now > p.due) return poemDetails(s, older);
+    if (now > p.due) { const d = poemDetails(s, older); if (p.s >= 2) { const gl = guessLine(s); if (gl) d.querySelector("summary").after(gl); } return d; }
     if ([s, ...older].some(o => mine().has(o.id))) { const d = poemDetails(s, older); d.querySelector("summary").append(h("span", { class: "pill idle" }, "only you can see this")); return d; }
     return sealedCard(s, p);
   }));
@@ -1061,7 +1125,7 @@ let lastMinute = -1;
 setInterval(() => {
   renderNow();
   const m = Math.floor(Date.now() / MIN);
-  if (m !== lastMinute) { lastMinute = m; updateRoar(); renderCal(); renderShame(); renderCloud(); renderZineCard(); if (!document.activeElement || !$("detail").contains(document.activeElement)) renderDetail(); }
+  if (m !== lastMinute) { lastMinute = m; updateRoar(); renderCal(); renderGuessBoard(); renderCloud(); renderZineCard(); if (!document.activeElement || !$("detail").contains(document.activeElement)) renderDetail(); }
 }, 1000);
 
 (async () => {
@@ -1073,10 +1137,12 @@ setInterval(() => {
     renderDetail(); return;
   }
   S.db = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
-  const refresh = () => { const a = document.activeElement; renderNow(); renderCal(); renderShame(); renderCloud(); renderZineCard(); if (!a || !$("detail").contains(a) || a.tagName === "BUTTON") renderDetail(); };
+  const refresh = () => { const a = document.activeElement; renderNow(); renderCal(); renderGuessBoard(); renderCloud(); renderZineCard(); if (!a || !$("detail").contains(a) || a.tagName === "BUTTON") renderDetail(); };
   async function load() {
     const { data, error } = await S.db.from("submissions").select("*").order("submitted_at");
     if (error) { banner("Couldn’t load poems right now. Reload the page to try again."); return; }
+    const g = await S.db.from("guesses").select("*");
+    if (!g.error) S.guesses = g.data;
     banner(""); S.subs = data.map(norm); refresh();
   }
   await load();
