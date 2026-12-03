@@ -305,9 +305,10 @@ const RAW = [
   { n: 9, s: 2, text: "Trash can", m: 11, d: 4, hours: 72 },
   { n: 10, s: 2, text: "hyperreal", m: 11, d: 7, hours: 72 },
   { n: 11, s: 2, text: "be consumed / it is all i know / it is everything", m: 11, d: 10, hours: 72 },
-  { n: 12, s: 2, text: "thanks for everything", m: 11, d: 13, hours: 72 },
+  { n: 12, s: 2, text: "thanks for everything", note: "Due by 6 PM.", m: 11, d: 13, hours: 72, at: 18 },
 ];
-const PROMPTS = RAW.map(p => { const due = new Date(2026, p.m, p.d, 23, 59, 59, 999).getTime(); return { ...p, due, assigned: due - (p.hours || 48) * H }; })
+// dueDay is the end of the due date; due is the actual deadline (11:59 PM unless "at" sets an earlier hour).
+const PROMPTS = RAW.map(p => { const dueDay = new Date(2026, p.m, p.d, 23, 59, 59, 999).getTime(); const due = p.at != null ? new Date(2026, p.m, p.d, p.at, 0, 0, 0).getTime() : dueDay; return { ...p, due, dueDay, assigned: dueDay - (p.hours || 48) * H }; })
   .map((p, _, all) => { const season = all.filter(x => x.s === p.s); return { ...p, k: season.indexOf(p) + 1, of: season.length }; });
 const SEASON1 = PROMPTS.filter(p => p.s === 1);
 
@@ -545,8 +546,8 @@ function renderCal() {
   for (let k = 0; k < 35; k++) {
     const day = new Date(start); day.setDate(start.getDate() + k);
     const end = new Date(day); end.setHours(23, 59, 59, 999); const endT = end.getTime();
-    const owner = PROMPTS.find(p => p.assigned < endT && endT <= p.due);
-    const dueP = PROMPTS.find(p => p.due === endT);
+    const owner = PROMPTS.find(p => p.assigned < endT && endT <= p.dueDay);
+    const dueP = PROMPTS.find(p => p.dueDay === endT);
     const dropP = PROMPTS.find(p => p.assigned === endT);
     const isToday = now >= day.getTime() && now <= endT;
     const cls = ["day", owner ? "inwin" : "", owner ? (owner.n % 2 ? "wA" : "wB") : "", isToday ? "today" : "", owner && S.sel === owner.n ? "sel" : ""].join(" ");
