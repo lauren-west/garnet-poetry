@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="description" content="Eight prompts, four poets, forty-eight hours each.">
+<meta name="description" content="Four poets, a prompt from each, seventy-two hours apiece.">
 <meta name="theme-color" content="#6D1528">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cpath d=%22M16 2 28 11 23 29H9L4 11z%22 fill=%22%238E1B33%22/%3E%3Cpath d=%22M16 2 21 11H11z%22 fill=%22%23C2405A%22/%3E%3C/svg%3E">
 <title>Garnet Girls Poetry Club</title>
@@ -231,8 +231,8 @@ table.shame { width: 100%; border-collapse: collapse; font-variant-numeric: tabu
   <main class="main">
     <header>
       <h1>Garnet Girls Poetry Club</h1>
-      <p class="eyebrow tagline">16-Day Challenge · Nov 15 – Dec 1</p>
-      <p class="sub">Eight doors, four keepers. Each opens as the day goes out and waits two dusks for us. The clock is listening.</p>
+      <p class="eyebrow tagline">Season 2 · A prompt every three days · Dec 2 – Dec 13</p>
+      <p class="sub">Four doors, one carved by each keeper. Each opens as the day goes out and waits three dusks for us. The clock is still listening.</p>
     </header>
     <section class="card now" id="now" aria-live="polite"></section>
 
@@ -293,16 +293,23 @@ table.shame { width: 100%; border-collapse: collapse; font-variant-numeric: tabu
 (() => {
 const H = 3600e3, MIN = 60e3;
 const RAW = [
-  { n: 1, text: "metallic voices / marble echo / prism opal / wavering light", note: "You don't have to use all of this in the poem.", m: 10, d: 17 },
-  { n: 2, text: "3am", m: 10, d: 19 },
-  { n: 3, text: "worst day", m: 10, d: 21 },
-  { n: 4, text: "control / care", m: 10, d: 23 },
-  { n: 5, text: "best day", m: 10, d: 25 },
-  { n: 6, text: "divination / dreams", m: 10, d: 27 },
-  { n: 7, text: "Ohh my God", m: 10, d: 29 },
-  { n: 8, text: "family heirlooms", note: "Due by poetry club.", m: 11, d: 1 },
+  { n: 1, s: 1, text: "metallic voices / marble echo / prism opal / wavering light", note: "You don't have to use all of this in the poem.", m: 10, d: 17 },
+  { n: 2, s: 1, text: "3am", m: 10, d: 19 },
+  { n: 3, s: 1, text: "worst day", m: 10, d: 21 },
+  { n: 4, s: 1, text: "control / care", m: 10, d: 23 },
+  { n: 5, s: 1, text: "best day", m: 10, d: 25 },
+  { n: 6, s: 1, text: "divination / dreams", m: 10, d: 27 },
+  { n: 7, s: 1, text: "Ohh my God", m: 10, d: 29 },
+  { n: 8, s: 1, text: "family heirlooms", note: "Due by poetry club.", m: 11, d: 1 },
+  // Season 2: one prompt from each poet, a new one every three days, 72 hours each.
+  { n: 9, s: 2, text: "Trash can", m: 11, d: 4, hours: 72 },
+  { n: 10, s: 2, text: "hyperreal", m: 11, d: 7, hours: 72 },
+  { n: 11, s: 2, text: "be consumed / it is all i know / it is everything", m: 11, d: 10, hours: 72 },
+  { n: 12, s: 2, text: "thanks for everything", m: 11, d: 13, hours: 72 },
 ];
-const PROMPTS = RAW.map(p => { const due = new Date(2026, p.m, p.d, 23, 59, 59, 999).getTime(); return { ...p, due, assigned: due - 48 * H }; });
+const PROMPTS = RAW.map(p => { const due = new Date(2026, p.m, p.d, 23, 59, 59, 999).getTime(); return { ...p, due, assigned: due - (p.hours || 48) * H }; })
+  .map((p, _, all) => { const season = all.filter(x => x.s === p.s); return { ...p, k: season.indexOf(p) + 1, of: season.length }; });
+const SEASON1 = PROMPTS.filter(p => p.s === 1);
 
 const POEMS = [
   { t: "“Hope” is the thing with feathers", a: "Emily Dickinson", x: "“Hope” is the thing with feathers -\nThat perches in the soul -\nAnd sings the tune without the words -\nAnd never stops - at all -" },
@@ -519,13 +526,13 @@ $("reshuffle").addEventListener("click", drawPoem);
 function renderNow() {
   const now = Date.now(), p = promptFor(now), el = $("now");
   const open = now >= p.assigned, over = now > p.due;
-  const label = over ? "The season is over" : open ? `Prompt ${p.n} of 8 · live now` : `Prompt ${p.n} of 8 · drops ${fmtWhen(p.assigned)}`;
+  const label = over ? "The season is over" : open ? `Season ${p.s} · prompt ${p.k} of ${p.of} · live now` : `Season ${p.s} · prompt ${p.k} of ${p.of} · drops ${fmtWhen(p.assigned)}`;
   const target = open ? p.due : p.assigned + 1;
   const left = target - now;
   const fmtClock = ms => { if (ms <= 0) return "00:00:00"; const t = Math.floor(ms / 1000); const hh = Math.floor(t / 3600), mm = Math.floor(t % 3600 / 60), ss = t % 60; return `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}:${String(ss).padStart(2, "0")}`; };
   el.replaceChildren(
     h("div", {}, h("span", { class: "eyebrow" }, label), h("p", { class: "prompt-text" }, p.text), p.note ? h("p", { class: "note" }, p.note) : null),
-    h("div", { class: "clock" }, h("span", { class: "eyebrow" }, over ? "Season one" : open ? "Time left" : "Opens in"),
+    h("div", { class: "clock" }, h("span", { class: "eyebrow" }, over ? `Season ${p.s}` : open ? "Time left" : "Opens in"),
       h("div", { class: "big" }, over ? "That\u2019s a wrap" : fmtClock(left)),
       h("div", { class: "eyebrow", style: "margin-top:4px" }, `Due ${fmtWhen(p.due)}`)));
 }
@@ -535,7 +542,7 @@ function renderCal() {
   const cal = $("cal"), now = Date.now(); cal.replaceChildren();
   for (const d of ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]) cal.append(h("div", { class: "dow" }, d));
   const start = new Date(2026, 10, 15);
-  for (let k = 0; k < 21; k++) {
+  for (let k = 0; k < 35; k++) {
     const day = new Date(start); day.setDate(start.getDate() + k);
     const end = new Date(day); end.setHours(23, 59, 59, 999); const endT = end.getTime();
     const owner = PROMPTS.find(p => p.assigned < endT && endT <= p.due);
@@ -545,15 +552,15 @@ function renderCal() {
     const cls = ["day", owner ? "inwin" : "", owner ? (owner.n % 2 ? "wA" : "wB") : "", isToday ? "today" : "", owner && S.sel === owner.n ? "sel" : ""].join(" ");
     const showMonth = k === 0 || day.getDate() === 1;
     const kids = [h("div", { class: "num" }, h("b", {}, day.getDate()), showMonth ? h("span", { class: "muted" }, day.toLocaleString(undefined, { month: "short" })) : null)];
-    if (dueP) kids.push(h("span", { class: "chip due" }, `№${dueP.n} due`, h("span", { class: "long" }, ` · ${dueP.text}`)));
-    if (dropP && (!owner || owner.n !== dropP.n)) kids.push(h("span", { class: "chip drop" }, `№${dropP.n} drops`, h("span", { class: "long" }, " tonight")));
+    if (dueP) kids.push(h("span", { class: "chip due" }, `№${dueP.k} due`, h("span", { class: "long" }, ` · ${dueP.text}`)));
+    if (dropP && (!owner || owner.n !== dropP.n)) kids.push(h("span", { class: "chip drop" }, `№${dropP.k} drops`, h("span", { class: "long" }, " tonight")));
     if (dueP) kids.push(h("div", { class: "avs", "aria-hidden": "true" }, [0, 1, 2, 3].map(i => {
       const c = classify(dueP, i, now); return avatar(i, 18, c.first ? (c.diff < 0 ? "late" : "on") : "none");
     })));
     const attrs = { class: cls };
     if (owner || dropP) {
       const target = owner || dropP;
-      Object.assign(attrs, { type: "button", "aria-label": `${day.toDateString()}: prompt ${target.n}, ${target.text}`, onclick: () => { S.sel = target.n; renderAll(); $("detail").scrollIntoView({ behavior: "smooth", block: "start" }); } });
+      Object.assign(attrs, { type: "button", "aria-label": `${day.toDateString()}: season ${target.s} prompt ${target.k}, ${target.text}`, onclick: () => { S.sel = target.n; renderAll(); $("detail").scrollIntoView({ behavior: "smooth", block: "start" }); } });
       if (dropP && !owner) attrs.class += " inwin";
       cal.append(h("button", attrs, kids));
     } else cal.append(h("div", attrs, kids));
@@ -582,7 +589,7 @@ function renderDetail() {
 
   el.replaceChildren(
     h("div", { class: "detail-top" },
-      h("div", {}, h("span", { class: "eyebrow" }, `Prompt ${p.n} of 8`), h("h2", { id: "detail-h", style: "margin-top:4px" }, p.text), p.note ? h("p", { class: "muted", style: "margin-top:6px" }, p.note) : null),
+      h("div", {}, h("span", { class: "eyebrow" }, `Season ${p.s} · prompt ${p.k} of ${p.of}`), h("h2", { id: "detail-h", style: "margin-top:4px" }, p.text), p.note ? h("p", { class: "muted", style: "margin-top:6px" }, p.note) : null),
       h("div", { class: "when" }, `Drops ${fmtWhen(p.assigned)}`, h("br"), h("b", {}, `Due ${fmtWhen(p.due)}`))),
     roster,
     h("div", {}, h("h3", { style: "margin-bottom:10px" }, Date.now() > p.due ? `The poems (${subs.length})` : `The poems (${subs.length}) \u00B7 sealed until the deadline`), poems),
@@ -618,7 +625,7 @@ function buildForm(p) {
     body = h("div", {}, zone, input, S.file ? h("button", { type: "button", class: "btn-ghost", style: "margin-top:8px", onclick: () => { S.file = null; renderDetail(); } }, "Pick a different file") : null);
   }
   const status = h("p", { class: "status-line", id: "f-status" }, !S.db && S.ready ? "Submissions are switched off until storage is connected." : "");
-  const btn = h("button", { class: "btn", type: "submit", disabled: !S.db || S.busy }, S.busy ? "Submitting…" : `Submit to prompt ${p.n}`);
+  const btn = h("button", { class: "btn", type: "submit", disabled: !S.db || S.busy }, S.busy ? "Submitting…" : `Submit to prompt ${p.k}`);
   const form = h("form", { class: "submit", onsubmit: e => { e.preventDefault(); submit(p); } },
     h("h3", {}, "Submit your poem"),
     h("div", { class: "row" }, h("label", { for: "f-poet" }, "Who are you?", sel), h("label", { for: "f-title" }, "Title (optional)", title)),
@@ -892,14 +899,14 @@ function renderCloud() {
 /* ---------- superlatives ---------- */
 function superlatives(now) {
   const per = [0, 1, 2, 3].map(i => ({ i, punctual: 0, early: 0, photo: 0, ghost: 0, words: 0, longest: null, counts: new Map() }));
-  for (const p of PROMPTS) for (const r of per) {
+  for (const p of SEASON1) for (const r of per) {
     const c = classify(p, r.i, now);
     if (c.kind === "early" || c.kind === "ontime") { r.punctual++; r.early += c.diff; }
     if (c.kind === "photo" || c.kind === "close") r.photo++;
     if (c.kind === "ghost") r.ghost++;
   }
   for (const s of revealedSubs(now)) {
-    const r = per[s.poet]; if (!r) continue;
+    const r = per[s.poet]; if (!r || !SEASON1.some(p => p.n === s.prompt)) continue;
     const ws = (s.text || "").split(/\s+/).filter(Boolean).length;
     r.words += ws;
     if (!r.longest || ws > r.longest.ws) r.longest = { ws, title: s.title };
@@ -908,7 +915,7 @@ function superlatives(now) {
   const best = (key, tie) => { const m = Math.max(...per.map(key)); if (m <= 0) return null; return per.filter(r => key(r) === m).sort(tie || (() => 0))[0]; };
   const out = [];
   const pu = best(r => r.punctual, (a, b) => b.early - a.early);
-  if (pu) out.push({ i: pu.i, title: "Most Punctual", line: `${pu.punctual} of 8 poems on time or early. Insufferable. Iconic.` });
+  if (pu) out.push({ i: pu.i, title: "Most Punctual", line: `${pu.punctual} of ${SEASON1.length} poems on time or early. Insufferable. Iconic.` });
   const ph = best(r => r.photo);
   if (ph) out.push({ i: ph.i, title: "Queen of the Photo Finish", line: `${ph.photo} poems turned in with the clock screaming.` });
   const gh = best(r => r.ghost);
@@ -946,7 +953,7 @@ function openZine() {
   const now = Date.now();
   const close = () => { ov.remove(); document.removeEventListener("keydown", esc); };
   const esc = e => { if (e.key === "Escape") close(); };
-  const sections = PROMPTS.map(p => {
+  const sections = SEASON1.map(p => {
     const subs = S.subs.filter(s => s.prompt === p.n).sort((a, b) => a.poet - b.poet || a.submittedAt - b.submittedAt);
     const firsts = []; const seen = new Set();
     for (const s of subs.slice().sort((a, b) => b.submittedAt - a.submittedAt)) { if (!seen.has(s.poet)) { seen.add(s.poet); firsts.push(s); } }
@@ -959,7 +966,7 @@ function openZine() {
         h("div", { class: "who muted", style: "font-size:.9rem" }, avatar(s.poet, 26), nameOf(s.poet)),
         h("div", { class: "poem-body" }, s.text))) : h("p", { class: "muted" }, "A blank page. Somebody owes us a poem."));
   });
-  const cloud = buildCloud(revealedSubs(now));
+  const cloud = buildCloud(revealedSubs(now).filter(s => SEASON1.some(p => p.n === s.prompt)));
   const ov = h("div", { class: "zine-overlay", role: "dialog", "aria-modal": "true", "aria-label": "Season 1 zine" },
     h("div", { class: "zine-actions" }, h("button", { class: "btn", type: "button", onclick: () => window.print() }, "Print or save as PDF"), h("button", { class: "btn-ghost", type: "button", onclick: close }, "Close")),
     h("div", { class: "zine" },
@@ -968,7 +975,7 @@ function openZine() {
         h("h1", {}, "Garnet Girls Poetry Club"),
         h("p", { class: "sub" }, "Eight doors, four keepers, and everything we wrote."),
         h("div", { class: "zavs" }, [0, 1, 2, 3].map(i => h("div", {}, avatar(i, 64), h("div", { class: "muted", style: "font-size:.85rem;margin-top:6px" }, nameOf(i)))))),
-      h("section", { class: "zpage" }, h("div", { class: "eyebrow" }, "Contents"), h("ol", { class: "ztoc" }, PROMPTS.map(p => h("li", {}, p.text)))),
+      h("section", { class: "zpage" }, h("div", { class: "eyebrow" }, "Contents"), h("ol", { class: "ztoc" }, SEASON1.map(p => h("li", {}, p.text)))),
       sections,
       h("section", { class: "zpage" }, h("div", { class: "eyebrow" }, "The awards"), h("h2", {}, "Superlatives"), buildAwards(now)),
       cloud ? h("section", { class: "zpage" }, h("div", { class: "eyebrow" }, "What we kept writing about"), h("h2", {}, "The word cloud"), cloud) : null,

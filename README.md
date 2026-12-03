@@ -1,6 +1,6 @@
 # Garnet Girls Poetry Club
 
-A 16-day poetry challenge site: eight prompts, four poets, each poem due 48 hours after its prompt drops.
+A poetry challenge site for four poets. Season 1 (Nov 15 – Dec 1): eight prompts, each poem due 48 hours after its prompt drops. Season 2 (Dec 2 – Dec 13): four prompts, one from each poet, each due 72 hours after it drops.
 
 - `index.html` is the whole site (calendar, a bit of inspiration from a random poem, submissions, roasts, Hall of Shame).
 - `config.js` holds the Supabase URL and anon key.
@@ -9,7 +9,7 @@ A 16-day poetry challenge site: eight prompts, four poets, each poem due 48 hour
 ## Setup
 
 1. Create a free project at [supabase.com](https://supabase.com).
-2. In the project, open **SQL Editor**, paste `supabase/schema.sql`, and run it. Then do the same with `supabase/editing.sql` and `supabase/deleting.sql`.
+2. In the project, open **SQL Editor**, paste `supabase/schema.sql`, and run it. Then do the same with `supabase/editing.sql`, `supabase/deleting.sql` and `supabase/season2.sql`.
 3. In **Project Settings → API**, copy the Project URL and the `anon` public key into `config.js`.
 4. Push to `main`. GitHub Pages serves the site from the repo root.
 
